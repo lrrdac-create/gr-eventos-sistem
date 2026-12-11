@@ -197,6 +197,8 @@ function migrate(){
  if(S.quals&&S.quals[0]==='O evento é corporativo, social de alto padrão ou institucional?'){S.quals=CONTENT.quals.slice();save('quals')}
  if(!S.goals||!S.goals.items){S.goals=JSON.parse(JSON.stringify(CONTENT.goals));save('goals')}
  if(!isAdmin())return;
+ /* uma vez só: itens padrão do checklist nos eventos que já existiam */
+ if((S.settings.ckTplV||0)<1){let n=0;S.events.forEach(ev=>{if(ckApplyTpl(ev))n++});if(n)saveEv();S.settings.ckTplV=1;save('settings')}
  let ch=false;S.events.forEach(ev=>(ev.cc&&ev.cc.items||[]).forEach(i=>{const c=i.cashId&&S.cash.find(x=>x.id===i.cashId);if(!c){syncCash(ev,i);ch=true}}));if(ch)saveEv();
 }
 

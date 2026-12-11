@@ -11,7 +11,10 @@ function sortable(list,item,handle,done){
 /* ================= helpers de evento ================= */
 const getEv=id=>S.events.find(e=>e.id===id);
 const saveEv=()=>save('events');
-function newEvent(d={}){return {id:uid(),name:'',client:'',contact:'',phone:'',email:'',local:'',address:'',start:'',end:'',startTime:'',endTime:'',guests:'',status:'PLANEJAMENTO',notes:'',order:-Date.now(),createdAt:Date.now(),team:[],suppliers:[],checklist:[],schedule:[],timeline:[],cc:{tax:0,items:[]},proposal:null,photos:[],docs:[],org:{nodes:[],edges:[]},chat:[],vt:vtNew(),...d}}
+const ckTpl=()=>Array.isArray(S.checklistTpl)?S.checklistTpl:CK_DEFAULT;
+/* coloca no topo do checklist os itens padrão que o evento ainda não tem (não repete) */
+function ckApplyTpl(ev){const have=new Set((ev.checklist||[]).map(i=>norm(i.text)));const add=ckTpl().filter(x=>x&&!have.has(norm(x))).map(text=>({id:uid(),text,done:false}));if(add.length)ev.checklist=[...add,...(ev.checklist||[])];return add.length}
+function newEvent(d={}){return {id:uid(),name:'',client:'',contact:'',phone:'',email:'',local:'',address:'',start:'',end:'',startTime:'',endTime:'',guests:'',status:'PLANEJAMENTO',notes:'',order:-Date.now(),createdAt:Date.now(),team:[],suppliers:[],checklist:ckTpl().map(text=>({id:uid(),text,done:false})),schedule:[],timeline:[],cc:{tax:0,items:[]},proposal:null,photos:[],docs:[],org:{nodes:[],edges:[]},chat:[],vt:vtNew(),...d}}
 function ccCalc(ev){const it=(ev.cc&&ev.cc.items)||[];const fat=it.filter(i=>i.kind==='entrada').reduce((s,i)=>s+num(i.value),0),out=it.filter(i=>i.kind==='saida').reduce((s,i)=>s+num(i.value),0),tax=fat*num(ev.cc&&ev.cc.tax)/100,lucro=fat-out-tax;return {fat,out,tax,lucro,margem:fat?lucro/fat:NaN}}
 function budgetClosed(b){const ev=b.eventId&&getEv(b.eventId);return ev?ccCalc(ev).fat:num(b.closed)}
 function budgetProfit(b){const ev=b.eventId&&getEv(b.eventId);return ev?ccCalc(ev).lucro:num(b.profit)}
@@ -247,9 +250,13 @@ TAB.fornecedores=(t,ev,r)=>eventPeople(t,ev,r,'suppliers');
 /* --- Checklist --- */
 TAB.checklist=(t,ev,redraw)=>{
  const L=ev.checklist,done=L.filter(i=>i.done).length,p=L.length?done/L.length:0;
+ const have=new Set(L.map(i=>norm(i.text))),missing=ckTpl().filter(x=>x&&!have.has(norm(x))).length;
  t.innerHTML=`<div class="card grid"><div class="row"><b>${done} de ${L.length} concluídos</b><span class="sp"></span><span class="muted">${Math.round(p*100)}%</span></div><div class="bar"><i style="width:${p*100}%"></i></div>
+ <div class="row" style="gap:8px">${missing?`<button class="btn sm" type="button" id="cktpl">${ic('plus')} Adicionar itens padrão (${missing})</button>`:'<span class="muted small">Todos os itens padrão estão neste evento.</span>'}<span class="sp"></span>${isAdmin()?`<button class="btn sm ghost" type="button" id="ckedit">${ic('edit')} Editar lista padrão</button>`:''}</div>
  <form class="row" id="cka"><label class="sp"><input name="t" placeholder="Novo item do checklist" aria-label="Novo item"></label><button class="btn pri">${ic('plus')} Adicionar</button></form>
  <div id="ckl">${L.map(i=>`<div class="li ${i.done?'done':''}" data-id="${i.id}"><span class="handle" title="Arrastar">⠿</span><input type="checkbox" ${i.done?'checked':''} data-ck aria-label="Concluído"><span contenteditable="true" data-tx spellcheck="false">${esc(i.text)}</span><button class="ib" data-rm aria-label="Excluir">${ic('trash')}</button></div>`).join('')||'<div class="empty">Checklist vazio.</div>'}</div></div>`;
+ if($('#cktpl'))$('#cktpl').onclick=()=>{const n=ckApplyTpl(ev);saveEv();toast(n+' item(ns) padrão adicionado(s).');redraw()};
+ if($('#ckedit'))$('#ckedit').onclick=()=>ckTplEditor(redraw);
  $('#cka').onsubmit=e=>{e.preventDefault();const v=e.target.t.value.trim();if(!v)return;L.push({id:uid(),text:v,done:false});saveEv();redraw();$('#cka [name=t]').focus()};
  const it=el=>L.find(x=>x.id===el.closest('.li').dataset.id);
  $$('[data-ck]',t).forEach(c=>c.onchange=()=>{it(c).done=c.checked;saveEv();redraw()});
@@ -257,6 +264,21 @@ TAB.checklist=(t,ev,redraw)=>{
  $$('[data-rm]',t).forEach(b=>b.onclick=()=>{const x=it(b);L.splice(L.indexOf(x),1);saveEv();redraw()});
  sortable($('#ckl'),'.li','.handle',ids=>{ev.checklist=ids.map(id=>L.find(x=>x.id===id));saveEv()});
 };
+
+/* lista padrão do checklist (Administrador) */
+function ckTplEditor(after){
+ const m=modal(`${mhead('Lista padrão do checklist')}<form class="grid">
+  <p class="muted small" style="margin:0">Um item por linha, na ordem em que devem aparecer. Todo evento novo já nasce com esta lista.</p>
+  <label class="f"><span>Itens padrão</span><textarea name="l" style="min-height:52vh;font-size:15px;line-height:1.6">${esc(ckTpl().join('\n'))}</textarea></label>
+  <label class="row" style="gap:10px"><input type="checkbox" name="all" checked> Colocar os itens novos também nos eventos que já existem (sem repetir os que já estão lá)</label>
+  <div class="row"><button class="btn sm ghost" type="button" id="ckrst">Voltar para a lista sugerida</button><span class="sp"></span><button class="btn" type="button" data-close>Cancelar</button><button class="btn pri">Salvar lista</button></div></form>`,{wide:true});
+ const f=m.querySelector('form');
+ $('#ckrst').onclick=()=>{f.l.value=CK_DEFAULT.join('\n')};
+ f.onsubmit=e=>{e.preventDefault();const seen=new Set();
+  S.checklistTpl=f.l.value.split('\n').map(x=>x.trim()).filter(x=>x&&!seen.has(norm(x))&&seen.add(norm(x)));save('checklistTpl');
+  let n=0;if(f.all.checked){S.events.forEach(ev=>{if(ckApplyTpl(ev))n++});if(n)saveEv()}
+  closeModal();toast(`Lista padrão salva (${S.checklistTpl.length} itens).${n?` Itens novos colocados em ${n} evento(s).`:''}`);after&&after()};
+}
 
 /* --- Cronograma --- */
 TAB.cronograma=(t,ev,redraw)=>{

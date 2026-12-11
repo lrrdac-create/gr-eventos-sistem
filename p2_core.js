@@ -96,14 +96,23 @@ async function preloadPhotos(){await Promise.all(S.team.filter(p=>p.photo).map(p
 async function fileURL(id){if(!id)return '';if(urlCache[id])return urlCache[id];const b=await Store.getFile(id);if(!b)return '';return urlCache[id]=URL.createObjectURL(b)}
 
 /* ================= estado ================= */
-const KEYS=['users','events','clients','suppliers','team','budgets','history','cash','leads','marketing','panels','quals','goals','recurring','settings'];
+const KEYS=['users','events','clients','suppliers','team','budgets','history','cash','leads','marketing','panels','quals','goals','recurring','settings','checklistTpl'];
 const S={};
 const save=k=>Store.set(k,S[k]);
 const EV_STATUS=['PLANEJAMENTO','CONFIRMADO','EM PRODUÇÃO','REALIZADO','CANCELADO'];
 const evTag=s=>({'PLANEJAMENTO':'warn','CONFIRMADO':'or','EM PRODUÇÃO':'dark','REALIZADO':'ok','CANCELADO':'bad'}[s]||'');
 
+/* itens fixos do checklist de todo evento (editáveis em Checklist › Editar lista padrão) */
+const CK_DEFAULT=['Proposta aprovada pelo cliente','Contrato assinado','Sinal / 1ª parcela recebida','Nota fiscal emitida',
+ 'Visita técnica (VT) feita','Planta / layout aprovado pelo cliente','Cronograma enviado ao cliente','Receber conteúdos do cliente (PPT, áudios, vídeos, artes)',
+ 'Orçamento de fornecedores fechado','Fornecedores confirmados (data, horário e endereço)','Equipe escalada e confirmada','Uniformes da equipe separados (tamanhos de camisa e calça)',
+ 'Alvará, licenças e ECAD (quando houver)','Seguro do evento (quando houver)','Gerador / energia confirmados',
+ 'Transporte de equipe e material','Alimentação da equipe','Credenciais e crachás',
+ 'Montagem concluída e conferida','Teste de som, luz e telão (testar microfone em todas as salas)','Briefing com a equipe','Fotos e vídeos do evento',
+ 'Desmontagem e devolução de equipamentos','Pagamento de fornecedores','Pagamento da equipe','Recebimento do saldo do cliente','Pesquisa de satisfação com o cliente','Fotos e vídeos entregues ao cliente / postados'];
 function defaults(){
  return {
+  checklistTpl:CK_DEFAULT.slice(),
   users:[],recurring:[],events:[],clients:[],suppliers:[],team:[],budgets:[],cash:[],leads:[],marketing:[],
   history:Array.from({length:9},(_,i)=>({year:2018+i,proposals:0,quoted:0,closed:0,profit:0})),
   quals:CONTENT.quals.slice(),
