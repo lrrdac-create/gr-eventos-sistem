@@ -33,8 +33,9 @@ TAB.vt=async(t,ev,redraw)=>{
  const area=s=>{const w=num(s.width),l=num(s.length);return w&&l?(w*l).toLocaleString('pt-BR',{maximumFractionDigits:2})+' m²':''};
  const media=k=>{const K=VT_KIND[k],L=V[k];
   const item=f=>{const u=urls[f.fileId]||'';
-   const view=k==='photos'?`<img src="${u}" alt="${esc(f.caption||'Foto da visita')}" loading="lazy">`
-    :k==='videos'?`<video src="${u}" controls preload="metadata" playsinline style="width:100%;max-height:320px;background:#000;display:block"></video>`
+   const frame='width:100%;aspect-ratio:16/9;object-fit:contain;background:#1C1713;display:block';
+   const view=k==='photos'?`<a href="${u}" target="_blank" rel="noopener" title="Abrir a foto inteira"><img src="${u}" alt="${esc(f.caption||'Foto da visita')}" loading="lazy" style="${frame}"></a>`
+    :k==='videos'?`<video src="${u}" controls preload="metadata" playsinline style="${frame}"></video>`
     :k==='audios'?`<audio src="${u}" controls preload="none" style="width:100%"></audio>`
     :`<div class="row" style="gap:8px;padding:12px;flex-wrap:nowrap">${ic('file')}<b style="overflow-wrap:anywhere">${esc(f.name)}</b></div>`;
    return `<figure data-k="${k}" data-id="${f.fileId}" style="margin:0;background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden">${view}
@@ -58,7 +59,17 @@ TAB.vt=async(t,ev,redraw)=>{
   <div class="grid g2">${sel('Qual é a energia','ptype',POWER_TYPES.map(x=>[x,x||'Escolha']),P.type||'')}${sel('De onde vem','psrc',POWER_SRC.map(x=>[x,x||'Escolha']),P.source||'')}</div>
   <div class="grid g2">${fld('Distância até o quadro ou gerador (m)','pdist',P.distance||'','text','inputmode="decimal" placeholder="Ex.: 35"')}${fld('Potência disponível','pkva',P.power||'','text','placeholder="Ex.: 30 kVA, disjuntor de 63 A"')}</div>
   ${txa('Observações da energia','pnotes',P.notes||'')}</section>
- ${media('photos')}${media('videos')}${media('audios')}${media('docs')}</div>`;
+ ${media('photos')}${media('videos')}${media('audios')}${media('docs')}
+ <div class="card row" style="position:sticky;bottom:10px;z-index:5;box-shadow:0 6px 22px rgba(0,0,0,.14);border:1px solid var(--line)"><span class="muted small sp" id="vtsaved">${V.savedAt?'Última vez salva: '+new Date(V.savedAt).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'Os campos já salvam sozinhos; use o botão para garantir.'}</span><button class="btn pri" type="button" id="vtsave">${ic('check')} Salvar VT</button></div></div>`;
+ /* Salvar tudo de uma vez (pega o que estiver digitado, mesmo sem sair do campo) */
+ $('#vtsave').onclick=()=>{
+  V.desc=$('#vtdesc').value;
+  Object.entries({ptype:'type',psrc:'source',pdist:'distance',pkva:'power',pnotes:'notes'}).forEach(([n,k])=>{P[k]=t.querySelector(`[name=${n}]`).value});
+  $$('[data-sp]',t).forEach(tr=>{const s=V.spaces.find(x=>x.id===tr.dataset.sp);if(s)$$('[data-f]',tr).forEach(i=>s[i.dataset.f]=i.value.trim())});
+  $$('[data-cap]',t).forEach(i=>{const fg=i.closest('figure'),x=V[fg.dataset.k].find(y=>y.fileId===fg.dataset.id);if(x)x.caption=i.value.trim()});
+  V.savedAt=Date.now();saveEv();
+  $('#vtsaved').textContent='Salvo agora: '+new Date(V.savedAt).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+  toast('Visita técnica salva.')};
  /* textos */
  $('#vtdesc').onchange=e=>{V.desc=e.target.value;saveEv()};
  const pmap={ptype:'type',psrc:'source',pdist:'distance',pkva:'power',pnotes:'notes'};
