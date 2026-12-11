@@ -73,12 +73,16 @@ const Local={db:null,mem:{},ok:false,
  async delFile(id){delete this.mem[id];if(this.db){try{await this.tx('files','readwrite',o=>o.delete(id))}catch(e){}}},
  allFiles(){return new Promise(res=>{const out=[];if(!this.db){res(out);return}try{const r=this.db.transaction('files').objectStore('files').openCursor();r.onsuccess=()=>{const c=r.result;if(c){out.push([c.key,c.value]);c.continue()}else res(out)};r.onerror=()=>res(out)}catch(e){res(out)}})}
 };
-/* Store aponta para a nuvem quando há sessão; senão, para este aparelho. */
+/* Store aponta para a nuvem quando há sessão; senão, para este aparelho.
+   Chaves financeiras (iguais a kv_admin_only no banco) só vão para a nuvem para o Administrador:
+   o perfil Produção guarda a própria cópia (padrão, sem valores) neste aparelho, sem erro de permissão. */
+const ADMIN_KEYS=['cash','budgets','history','goals','recurring','settings','users'];
+const cloudKey=k=>Cloud.on&&(!ADMIN_KEYS.includes(k)||(ME&&ME.role==='admin'));
 const Store={
  get ok(){return Cloud.on||Local.ok},
  open(){return Local.open()},
- get:k=>Cloud.on?Cloud.get(k):Local.get(k),
- set:(k,v)=>Cloud.on?Cloud.set(k,v):Local.set(k,v),
+ get:k=>cloudKey(k)?Cloud.get(k):Local.get(k),
+ set:(k,v)=>cloudKey(k)?Cloud.set(k,v):Local.set(k,v),
  putFile:(b,n)=>Cloud.on?Cloud.putFile(b,n):Local.putFile(b),
  getFile:id=>Cloud.on?Cloud.getFile(id):Local.getFile(id),
  delFile:id=>Cloud.on?Cloud.delFile(id):Local.delFile(id)
