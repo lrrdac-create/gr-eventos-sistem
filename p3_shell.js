@@ -54,7 +54,7 @@ function shell(active){
  $('#side').innerHTML=`<a class="logo" href="#dashboard" style="text-decoration:none"><div class="mk">GR</div><span class="wm"><b>GR EVENTS</b><small>FEITO PARA ACONTECER</small></span></a>
   <a class="nav ${active==='dashboard'?'on':''}" href="#dashboard">${ic('home')} Dashboard</a>
   ${NAV.map(n=>n==='-'?'<div class="div"></div>':`<a class="nav ${active===n[0]?'on':''}" href="#${n[0]}">${ic(n[1])} ${n[2]}${n[0]==='projetos'&&newLeads?`<span class="badge">${newLeads}</span>`:''}${(n[0]==='equipe'||n[0]==='fornecedores')&&pendingOf(n[0]==='equipe'?'team':'suppliers').length?`<span class="badge" title="Cadastros aguardando aprovação">${pendingOf(n[0]==='equipe'?'team':'suppliers').length}</span>`:''}</a>`).join('')}
-  ${isAdmin()?`<div class="div"></div><a class="nav ${active==='usuarios'?'on':''}" href="#usuarios">${ic('shield')} Usuários</a>`:''}
+  ${isAdmin()?`<div class="div"></div><a class="nav ${active==='relatorios'?'on':''}" href="#relatorios">${ic('chart')} Relatórios</a><a class="nav ${active==='usuarios'?'on':''}" href="#usuarios">${ic('shield')} Usuários</a>`:''}
   <span class="sp"></span><p class="small" style="color:#8C8273;padding:8px">Dados na nuvem · GR Events</p>`;
  $('#top').innerHTML=`<button class="ib" id="menuBtn" aria-label="Menu">${ic('menu')}</button><span class="sp"></span>
   <div class="who"><span class="av ${isAdmin()?'or':''}">${esc(initials(ME.name))}</span><span><b>${esc(ME.name)}</b><br><span class="muted">${roleName(ME.role)}</span></span></div>
@@ -72,7 +72,7 @@ let curEventTab='info';
 function route(){
  if(!ME){renderLogin();return}
  const h=(location.hash||'#dashboard').slice(1);
- const fin=['orcamentos','caixa','usuarios'];
+ const fin=['orcamentos','caixa','usuarios','relatorios'];
  let name=h, arg=null;
  const m=h.match(/^evento-(.+)$/);if(m){name='evento';arg=m[1]}
  if(fin.includes(name)&&!isAdmin())name='dashboard';
@@ -104,7 +104,7 @@ VIEWS.dashboard=v=>{
  <button class="hero" id="goEv"><div><p style="color:#CFC4B4;font-weight:700;font-size:13px">${S.events.filter(e=>!['REALIZADO','CANCELADO'].includes(e.status)).length} em andamento</p><h2>Eventos em execução</h2></div><span class="go">${ic('arrow')}</span></button>
  <div class="grid g3">
   <a class="short" href="#agenda"><span class="ci">${ic('cal')}</span>Agenda</a>
-  ${ad?`<a class="short" href="#orcamentos"><span class="ci">${ic('file')}</span>Orçamentos</a><a class="short" href="#caixa"><span class="ci">${ic('money')}</span>Fluxo de Caixa</a>`:''}
+  ${ad?`<a class="short" href="#orcamentos"><span class="ci">${ic('file')}</span>Orçamentos</a><a class="short" href="#caixa"><span class="ci">${ic('money')}</span>Fluxo de Caixa</a><a class="short" href="#relatorios"><span class="ci">${ic('chart')}</span>Relatórios</a>`:''}
  </div>
  <section class="card"><div class="row" style="margin-bottom:6px"><h2>Próximos eventos</h2><span class="sp"></span><a class="btn sm ghost" href="#agenda">Ver agenda</a></div>
   ${up.length?up.map(e=>{const d=(e.start||'').split('-');return `<div class="up" data-ev="${e.id}"><div class="dt"><b>${d[2]||'--'}</b><span>${d[1]?MESC[+d[1]-1]:''}</span></div><div><b>${esc(e.name)}</b><div class="muted small">${esc(e.client||'Sem cliente')}${e.local?' · '+esc(e.local):''}</div></div><span class="tag ${evTag(e.status)}">${esc(e.status)}</span></div>`}).join(''):`<div class="empty">Nenhum evento futuro. Crie um em Novo Evento.</div>`}

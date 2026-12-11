@@ -173,6 +173,12 @@ TAB.info=(t,ev)=>{
 };
 
 /* --- Equipe e Fornecedores --- */
+/* foto de perfil: lê a imagem, reduz para até 800 px e converte em JPG (fotos de celular ficam leves) */
+function prepPhoto(file){return new Promise((res,rej)=>{const u=URL.createObjectURL(file),img=new Image();
+ img.onload=()=>{const s=Math.min(1,800/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(img.width*s));c.height=Math.max(1,Math.round(img.height*s));
+  const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);
+  c.toBlob(b=>b?res(b):rej(new Error('conversão')),'image/jpeg',.85)};
+ img.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('formato'))};img.src=u})}
 const SHIRT_SZ=['PP','P','M','G','GG','XG','XGG'],PANTS_SZ=['34','36','38','40','42','44','46','48','50','52','54','56','PP','P','M','G','GG','XG'];
 const szOpts=(L,v)=>[['','—'],...L.map(x=>[x,x]),...(v&&!L.includes(v)?[[v,v]]:[])];
 const sizes=p=>[p.shirt?'Camisa '+p.shirt:'',p.pants?'Calça '+p.pants:''].filter(Boolean).join(' · ');
@@ -180,7 +186,7 @@ function personForm(kind,p,after,opt={}){
  const isT=kind==='team',title=opt.title||(p&&p.id?'Editar ':'Novo ')+(isT?'colaborador':'fornecedor');p=p||{};
  const pv=isT&&opt.photoBlob?`<img src="${URL.createObjectURL(opt.photoBlob)}" alt="" style="width:72px;height:72px;border-radius:50%;object-fit:cover">`:avatar(p,72);
  const m=modal(`${mhead(title)}<form class="grid">${opt.note||''}
-  ${isT?`<div class="row" style="gap:14px"><span id="pfprev">${pv}</span><label class="f sp"><span>Foto (aparece ao buscar e escalar)</span><input type="file" id="pfoto" accept="image/*"></label></div>`:''}
+  ${isT?`<div class="row" style="gap:14px"><span id="pfprev">${pv}</span><label class="f sp"><span>Foto (aparece ao buscar e escalar)</span><input type="file" id="pfoto" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/*"></label></div><p class="small" id="pferr" style="color:var(--bad);margin:-6px 0 0" role="alert"></p>`:''}
   ${fld('Nome','name',p.name||'','text','required')}
   <div class="grid g2">${isT?fld('Função','role',p.role||''):fld('Categoria / serviço','category',p.category||'')}${fld('Telefone','phone',p.phone||'','tel')}</div>
   <div class="grid g2">${fld('CPF / CNPJ','doc',p.doc||'')}${fld('E-mail','email',p.email||'','email')}</div>
@@ -193,9 +199,15 @@ function personForm(kind,p,after,opt={}){
   <div class="row"><span class="sp"></span><button class="btn" type="button" ${opt.onCancel?'data-pfc':'data-close'}>${opt.onCancel?'Voltar':'Cancelar'}</button><button class="btn pri">${esc(opt.ok||'Salvar')}</button></div></form>`);
  if(opt.onCancel)m.querySelector('[data-pfc]').onclick=opt.onCancel;
  let newPhoto=isT&&opt.photoBlob||null;
- const fi=m.querySelector('#pfoto');if(fi)fi.onchange=()=>{newPhoto=fi.files[0];if(newPhoto){const u=URL.createObjectURL(newPhoto);$('#pfprev').innerHTML=`<img src="${u}" alt="" style="width:72px;height:72px;border-radius:50%;object-fit:cover">`}};
+ const fi=m.querySelector('#pfoto'),perr=t=>{const e=m.querySelector('#pferr');if(e)e.textContent=t||''};
+ if(fi)fi.onchange=async()=>{perr('');const f=fi.files[0];if(!f)return;
+  try{newPhoto=await prepPhoto(f);$('#pfprev').innerHTML=`<img src="${URL.createObjectURL(newPhoto)}" alt="" style="width:72px;height:72px;border-radius:50%;object-fit:cover">`}
+  catch(e){newPhoto=isT&&opt.photoBlob||null;fi.value='';perr(/heic|heif/i.test(f.type+f.name)?'Este navegador não abre fotos HEIC do iPhone. Envie a foto em JPG ou PNG (no iPhone: Ajustes › Câmera › Formatos › Mais Compatível), ou tire um print dela.':'Não foi possível ler essa imagem. Escolha uma foto em JPG ou PNG.')}};
  m.querySelector('form').onsubmit=async e=>{e.preventDefault();const d=formData(e.target);if(d.rating!==undefined)d.rating=+d.rating;const key=isT?'team':'suppliers';
-  if(newPhoto){if(p.photo){Store.delFile(p.photo);delete urlCache[p.photo]}d.photo=await Store.putFile(newPhoto);await fileURL(d.photo)}
+  const sb_=e.target.querySelector('button.pri');
+  if(newPhoto){sb_.disabled=true;sb_.textContent='Enviando a foto…';const id=await Store.putFile(newPhoto,'foto.jpg');
+   if(!id){sb_.disabled=false;sb_.textContent=opt.ok||'Salvar';perr('A foto não foi enviada'+(Cloud.lastErr?' ('+Cloud.lastErr+')':'')+'. Os dados não foram salvos: tente de novo ou salve sem foto.');return}
+   if(p.photo){Store.delFile(p.photo);delete urlCache[p.photo]}d.photo=id;await fileURL(d.photo)}
   if(p.id)Object.assign(S[key].find(x=>x.id===p.id),d);else{p={...p,...d,id:uid()};S[key].push(p)}save(key);closeModal();after&&after(p)};
 }
 function eventPeople(t,ev,redraw,kind){

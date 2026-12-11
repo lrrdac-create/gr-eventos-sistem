@@ -98,7 +98,7 @@ function shrink(file){return new Promise(res=>{const img=new Image();img.onload=
  </form>`;
  let photo=null;
  const fi=$('#foto');
- if(fi)fi.onchange=async()=>{photo=fi.files[0]?await shrink(fi.files[0]):null;$('#pv').src=photo||'';$('#pv').classList.toggle('hide',!photo);$('#pv0').classList.toggle('hide',!!photo)};
+ if(fi)fi.onchange=async()=>{const fl=fi.files[0];photo=fl?await shrink(fl):null;$('#er').textContent=fl&&!photo?'Não foi possível ler essa foto. Envie em JPG ou PNG (foto HEIC do iPhone: tire um print dela e envie o print).':'';if(fl&&!photo)fi.value='';$('#pv').src=photo||'';$('#pv').classList.toggle('hide',!photo);$('#pv0').classList.toggle('hide',!!photo)};
  $('#fm').onsubmit=async e=>{
   e.preventDefault();const fm=e.target,er=$('#er'),bt=$('#bt');er.textContent='';
   const bad=[...fm.querySelectorAll('[required]')].find(x=>x.type==='checkbox'?!x.checked:!x.value.trim());

@@ -24,7 +24,7 @@ const Cloud={
   const ext=(name||blob.name||'').split('.').pop();
   const id='f_'+uid()+(ext&&ext.length<6?'.'+ext.toLowerCase():'');
   const r=await sb.storage.from('files').upload(id,blob,{contentType:blob.type||'application/octet-stream',upsert:true});
-  if(r.error){toast('Não foi possível enviar o arquivo: '+(r.error.message||''));return ''}
+  if(r.error){Cloud.lastErr=r.error.message||String(r.error);toast('Não foi possível enviar o arquivo: '+Cloud.lastErr);return ''}
   return id;
  },
  async getFile(id){
