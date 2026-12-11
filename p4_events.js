@@ -119,20 +119,35 @@ async function deleteEvent(ev,after){
 const csv=rows=>'﻿'+rows.map(r=>r.map(c=>{c=String(c??'');return /[;"\n]/.test(c)?'"'+c.replace(/"/g,'""')+'"':c}).join(';')).join('\r\n');
 async function eventZip(ev){
  if(!window.JSZip){toast('O gerador de ZIP não carregou. Verifique a internet e recarregue a página.');return}
+ toast('Montando a pasta do evento (fotos e documentos podem levar alguns segundos)…');
  const z=new JSZip(),root=z.folder(ev.name.replace(/[\\/:*?"<>|]/g,'-'));
  const P=id=>S.team.find(t=>t.id===id)||{},F=id=>S.suppliers.find(t=>t.id===id)||{};
- root.folder('01 Informações').file('informacoes.txt',[`Evento: ${ev.name}`,`Status: ${ev.status}`,`Cliente: ${ev.client}`,`Contato: ${ev.contact} ${ev.phone} ${ev.email}`,`Local: ${ev.local} ${ev.address}`,`Início: ${fdate(ev.start)} ${ev.startTime}`,`Término: ${fdate(ev.end)} ${ev.endTime}`,`Participantes: ${ev.guests}`,'',`Observações: ${ev.notes}`].join('\r\n'));
- root.folder('02 Equipe').file('equipe.csv',csv([['Nome','Função no evento','Telefone','PIX','Camisa','Calça'],...ev.team.map(t=>[P(t.personId).name,t.fn,P(t.personId).phone,P(t.personId).pix,P(t.personId).shirt,P(t.personId).pants])]));
- root.folder('03 Fornecedores').file('fornecedores.csv',csv([['Fornecedor','Serviço','Telefone','E-mail'],...ev.suppliers.map(t=>[F(t.supplierId).name,t.service,F(t.supplierId).phone,F(t.supplierId).email])]));
- root.folder('04 Checklist').file('checklist.txt',ev.checklist.map(i=>`[${i.done?'x':' '}] ${i.text}`).join('\r\n'));
- root.folder('05 Cronograma').file('cronograma.csv',csv([['Data','Hora','Atividade'],...ev.schedule.map(s=>[fdate(s.date),s.time,s.activity])]));
+ const safe=n=>String(n||'arquivo').replace(/[\\/:*?"<>|]/g,'-');
+ const uniq=()=>{const seen={};return n=>{n=safe(n);if(!seen[n]){seen[n]=1;return n}const i=n.lastIndexOf('.'),b=i>0?n.slice(0,i):n,e=i>0?n.slice(i):'';let k=2;while(seen[b+' ('+k+')'+e])k++;seen[b+' ('+k+')'+e]=1;return b+' ('+k+')'+e}};
+ const miss=[];
+ const addFile=async(folder,name,fileId)=>{const b=await Store.getFile(fileId);if(b)folder.file(name,b);else miss.push(name)};
+ root.folder('01 Informações').file('informacoes.txt',[`Evento: ${ev.name}`,`Status: ${ev.status}`,`Cliente: ${ev.client}`,`Contato: ${ev.contact}`,`Telefone: ${ev.phone}`,`E-mail: ${ev.email}`,`Local: ${ev.local}`,`Endereço: ${ev.address}`,`Início: ${fdate(ev.start)} ${ev.startTime||''}`,`Término: ${fdate(ev.end||ev.start)} ${ev.endTime||''}`,`Participantes: ${ev.guests}`,'',`Observações:`,ev.notes||''].join('\r\n'));
+ root.folder('02 Equipe').file('equipe.csv',csv([['Nome','Função no evento','Função','Telefone','E-mail','CPF','RG','PIX','Dados bancários','Cidade','UF','Camisa','Calça'],...ev.team.map(t=>{const p=P(t.personId);return [p.name||'(removido do cadastro)',t.fn,p.role,p.phone,p.email,p.doc,p.rg,p.pix,p.bank,p.city,p.state,p.shirt,p.pants]})]));
+ root.folder('03 Fornecedores').file('fornecedores.csv',csv([['Fornecedor','Serviço no evento','Categoria','Contato','Telefone','E-mail','CPF/CNPJ','PIX','Dados bancários','Cidade','UF','Faixa de preço'],...ev.suppliers.map(t=>{const p=F(t.supplierId);return [p.name||'(removido do cadastro)',t.service,p.category,p.contact,p.phone,p.email,p.doc,p.pix,p.bank,p.city,p.state,p.price]})]));
+ root.folder('04 Checklist').file('checklist.txt',`${ev.checklist.filter(i=>i.done).length} de ${ev.checklist.length} concluídos\r\n\r\n`+ev.checklist.map(i=>`[${i.done?'x':' '}] ${i.text}`).join('\r\n'));
+ root.folder('05 Cronograma').file('cronograma.csv',csv([['Data','Hora','Atividade'],...ev.schedule.slice().sort((x,y)=>((x.date||'')+(x.time||'')).localeCompare((y.date||'')+(y.time||''))).map(s=>[fdate(s.date),s.time,s.activity])]));
  root.folder('06 Linha do Tempo').file('linha_do_tempo.csv',csv([['Horário','Etapa','Colaborador'],...ev.timeline.map(s=>[s.time,s.text,s.who])]));
- root.folder('07 Organograma').file('organograma.txt',ev.org.nodes.map(n=>`${n.title}${n.sub?' — '+n.sub:''}`).join('\r\n')+'\r\n\r\nLigações:\r\n'+ev.org.edges.map(e=>{const a=ev.org.nodes.find(n=>n.id===e.from),b=ev.org.nodes.find(n=>n.id===e.to);return a&&b?`${a.title} → ${b.title}`:''}).filter(Boolean).join('\r\n'));
- root.folder('08 Resumo').file('resumo.html',`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Resumo ${esc(ev.name)}</title></head><body style="font-family:Arial,sans-serif">${await resumoHTML(ev,false)}</body></html>`);
+ const og=root.folder('07 Organograma');
+ og.file('organograma.txt',ev.org.nodes.map(n=>`${n.title}${n.sub?' — '+n.sub:''}`).join('\r\n')+'\r\n\r\nLigações:\r\n'+ev.org.edges.map(e=>{const a=ev.org.nodes.find(n=>n.id===e.from),b=ev.org.nodes.find(n=>n.id===e.to);return a&&b?`${a.title} → ${b.title}`:''}).filter(Boolean).join('\r\n'));
+ if(ev.org.nodes.length)og.file('organograma.html',`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Organograma ${esc(ev.name)}</title></head><body style="font-family:Arial,sans-serif;margin:24px">${orgStaticHTML(ev)}</body></html>`);
+ const css='body{font:13px/1.5 Arial,sans-serif;color:#1C1713;margin:28px}h1{font-size:22px;margin:0 0 4px}h2{font-size:15px;margin:22px 0 8px;border-bottom:2px solid #D45A20;padding-bottom:4px}table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #ddd;padding:6px;text-align:left;vertical-align:top}th{font-size:11px;color:#666}.num{text-align:right}.ph{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.ph img{width:100%;aspect-ratio:4/3;object-fit:cover}.muted{color:#666}';
+ root.folder('08 Resumo').file('resumo.html',`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Resumo ${esc(ev.name)}</title><style>${css}</style></head><body>${await resumoHTML(ev,true)}</body></html>`);
  const fin=root.folder('09 Financeiro');
- if(isAdmin()){const c=ccCalc(ev);fin.file('centro_de_custo.csv',csv([['Tipo','Descrição','Valor','Status','Banco','Data de pagamento'],...ev.cc.items.map(i=>[i.kind,i.desc,num(i.value).toFixed(2).replace('.',','),i.status,i.bank,fdate(i.payDate)]),[],['Faturamento','',c.fat.toFixed(2).replace('.',',')],['Saídas','',c.out.toFixed(2).replace('.',',')],['Imposto ('+num(ev.cc.tax)+'%)','',c.tax.toFixed(2).replace('.',',')],['Lucro','',c.lucro.toFixed(2).replace('.',',')]]))}
+ if(isAdmin()){const c=ccCalc(ev);fin.file('centro_de_custo.csv',csv([['Tipo','Descrição','Pago a','Valor','Status','Conta','Data de pagamento','Recibo nº'],...ev.cc.items.map(i=>{const p=payeeOf(i);return [i.kind==='entrada'?'Entrada':'Saída',i.desc,i.kind==='entrada'?ev.client:(p?p.name:i.company||''),num(i.value).toFixed(2).replace('.',','),i.status,i.bank,fdate(i.payDate),i.receiptNo||'']}),[],['Faturamento','','',c.fat.toFixed(2).replace('.',',')],['Saídas','','',c.out.toFixed(2).replace('.',',')],['Imposto ('+num(ev.cc.tax)+'%)','','',c.tax.toFixed(2).replace('.',',')],['Lucro','','',c.lucro.toFixed(2).replace('.',',')]]));
+  if(ev.proposal&&ev.proposal.fileId)await addFile(fin,'Proposta - '+safe(ev.proposal.name),ev.proposal.fileId)}
  else fin.file('LEIA.txt','Área restrita ao Administrador.');
+ if(ev.photos.length){const fo=root.folder('10 Fotos'),u=uniq();for(const[i,ph]of ev.photos.entries()){const nm=ph.name||('foto_'+(i+1)+'.jpg');await addFile(fo,u(ph.caption?String(i+1).padStart(2,'0')+' - '+ph.caption+(nm.match(/\.\w+$/)||['.jpg'])[0]:nm),ph.fileId)}
+  if(ev.photos.some(p=>p.caption))fo.file('legendas.txt',ev.photos.map((p,i)=>`${i+1}. ${p.name||''}: ${p.caption||''}`).join('\r\n'))}
+ if(ev.docs.length){const fo=root.folder('11 Documentos'),u=uniq();for(const d of ev.docs)await addFile(fo,u(d.name),d.fileId)}
+ if(ev.chat&&ev.chat.length)root.folder('12 Chat').file('chat.txt',ev.chat.map(c=>`[${new Date(c.ts).toLocaleString('pt-BR')}] ${c.user}: ${c.text}`).join('\r\n'));
+ if(miss.length)root.file('LEIA - arquivos que não baixaram.txt','Não foi possível baixar estes arquivos da nuvem:\r\n'+miss.join('\r\n'));
  const blob=await z.generateAsync({type:'blob'});download(ev.name.replace(/[^\w\-À-ú ]+/g,'').trim().replace(/\s+/g,'_')+'.zip',blob);
+ if(miss.length)toast(miss.length+' arquivo(s) não baixaram: veja o LEIA dentro da pasta.');
 }
 
 /* ================= página do evento ================= */

@@ -10,7 +10,6 @@ function repRange(){const p=repPer(),t=today(),y=t.slice(0,4),m=t.slice(0,7);
  if(p.mode==='lastmonth'){const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-1);const k=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');return [k+'-01',k+'-31']}
  if(p.mode==='year')return [p.year+'-01-01',p.year+'-12-31'];
  return [p.from||'',p.to||'']}
-const inRange=(d,[a,b])=>{d=String(d||'').slice(0,10);if(!a&&!b)return true;if(!d)return false;return (!a||d>=a)&&(!b||d<=b)};
 function repLabel(){const p=repPer();if(p.mode==='all')return 'todo o período';if(p.mode==='month')return MES[new Date().getMonth()].toLowerCase()+' de '+new Date().getFullYear();if(p.mode==='lastmonth'){const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-1);return MES[d.getMonth()].toLowerCase()+' de '+d.getFullYear()}if(p.mode==='year')return 'o ano de '+p.year;const [a,b]=repRange();return (a?fdate(a):'o início')+' a '+(b?fdate(b):'hoje')}
 const PAID=c=>c.type==='entrada'?c.status==='RECEBIDO':c.status==='pago';
 

@@ -61,7 +61,7 @@ function recForm(t){
  const m=modal(`${mhead(isNew?'Novo recorrente':'Editar recorrente')}<form class="grid">
   <div class="grid g2">${fld('Descrição','desc',t.desc||'','text','required')}${fld('Empresa','company',t.company||'')}</div>
   <div class="grid g3">${sel('Valor','kind',[['fixo','Fixo (mesmo valor todo mês)'],['variavel','Variável (média dos últimos 3 meses)']],t.kind)}${fld('Valor fixo (R$)','value',t.value?String(t.value).replace('.',','):'','text','inputmode="decimal"')}${fld('Dia do vencimento','day',t.day||5,'number','min="1" max="31" required')}</div>
-  <div class="grid g3">${fld('Centro de custo','cc',t.cc||'')}${fld('Conta','account',t.account||'')}${sel('Categoria DRE','dre',DRE_CATS,t.dre||'auto')}</div>
+  <div class="grid g3">${fld('Centro de custo','cc',t.cc||'')}${acctSel('Conta','account',t.account||'')}${sel('Categoria DRE','dre',DRE_CATS,t.dre||'auto')}</div>
   <div class="grid g2">${fld('A partir de (mês)','start',t.start||today().slice(0,7),'month')}${fld('Até (opcional)','end',t.end||'','month')}</div>
   <p class="muted small" id="rfh"></p>
   <div class="row"><span class="sp"></span><button class="btn" type="button" id="rfc">Cancelar</button><button class="btn pri">Salvar</button></div></form>`);

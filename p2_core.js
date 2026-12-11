@@ -124,6 +124,10 @@ document.addEventListener('click',e=>{if(e.target.closest('[data-close]'))closeM
 function formData(form){const o={};for(const el of form.elements){if(!el.name)continue;o[el.name]=el.type==='checkbox'?el.checked:el.value}return o}
 const fld=(label,name,val='',type='text',extra='')=>`<label class="f"><span>${label}</span><input name="${name}" type="${type}" value="${esc(val)}" ${extra}></label>`;
 const sel=(label,name,opts,val='')=>`<label class="f"><span>${label}</span><select name="${name}">${opts.map(o=>{const [v,t]=Array.isArray(o)?o:[o,o];return `<option value="${esc(v)}" ${String(v)===String(val)?'selected':''}>${esc(t)}</option>`}).join('')}</select></label>`;
+const ACCOUNTS=['PIX Itaú','PIX Nubank','Cartão de crédito Itaú','Cartão de crédito Nubank'];
+const acctSel=(label,name,val='')=>sel(label,name,[['','Escolha a conta'],...ACCOUNTS.map(a=>[a,a]),...(val&&!ACCOUNTS.includes(val)?[[val,val+' (como estava escrito)']]:[])],val);
+const bankOf=a=>{const n=norm(a);return /itau/.test(n)?'Itaú':/nubank|nuback|nu bank/.test(n)?'Nubank':n?'Outra':''};
+const inRange=(d,[a,b])=>{d=String(d||'').slice(0,10);if(!a&&!b)return true;if(!d)return false;return (!a||d>=a)&&(!b||d<=b)};
 const txa=(label,name,val='')=>`<label class="f"><span>${label}</span><textarea name="${name}">${esc(val)}</textarea></label>`;
 const stars=(n,name)=>`<div class="stars ${name?'':'ro'}" ${name?`data-stars="${name}"`:''}>${[1,2,3,4,5].map(i=>`<button type="button" data-v="${i}" class="${i<=n?'on':''}" aria-label="${i} estrelas">★</button>`).join('')}${name?`<input type="hidden" name="${name}" value="${n||0}">`:''}</div>`;
 document.addEventListener('click',e=>{const b=e.target.closest('[data-stars] button');if(!b)return;const w=b.parentElement,v=+b.dataset.v;w.querySelector('input').value=v;w.querySelectorAll('button').forEach(x=>x.classList.toggle('on',+x.dataset.v<=v))});

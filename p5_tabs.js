@@ -20,7 +20,7 @@ TAB.cc=(t,ev,redraw)=>{
   ${fld('Descrição','desc',it.desc||'','text','required')}
   <div data-payee><label class="f"><span>Pago a (busque na Equipe ou em Fornecedores)</span><input name="payee" value="${esc(p0?p0.name:'')}" placeholder="Digite o nome"></label><p class="small muted" id="pinfo" style="margin-top:4px">${p0?(pay.type==='team'?'Equipe':'Fornecedor'):''}</p></div>
   <div class="grid g2">${fld('Valor (R$)','value',it.value?String(it.value).replace('.',','):'','text','inputmode="decimal" required')}<label class="f"><span>Status</span><select name="status"></select></label></div>
-  <div class="grid g2">${fld('Banco / conta','bank',it.bank||'')}${fld('Data de pagamento','payDate',it.payDate||'','date')}</div>
+  <div class="grid g2">${acctSel('Conta','bank',it.bank||'')}${fld('Data de pagamento','payDate',it.payDate||'','date')}</div>
   <div class="row"><span class="sp"></span><button class="btn" type="button" data-close>Cancelar</button><button class="btn pri">Salvar</button></div></form>`);
   const f=m.querySelector('form');const fill=()=>{const o=f.kind.value==='entrada'?ST_IN:ST_OUT;const cur=it.status||(f.kind.value==='saida'?'a pagar':'PENDENTE');f.status.innerHTML=o.map(s=>`<option ${s===cur?'selected':''}>${s}</option>`).join('');m.querySelector('[data-payee]').style.display=f.kind.value==='saida'?'':'none'};fill();f.kind.onchange=fill;
   autocomplete(f.payee,payeeList,x=>{pay={type:x.type,id:x.obj.id};$('#pinfo').textContent=(x.type==='team'?'Equipe':'Fornecedor')+(x.obj.pix?' · PIX '+x.obj.pix:'')});

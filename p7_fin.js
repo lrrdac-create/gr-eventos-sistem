@@ -103,14 +103,17 @@ function historyModal(){
 }
 
 /* ================= Fluxo de Caixa ================= */
-let cxY=new Date().getFullYear(),cxM=new Date().getMonth(),cxMode='mes';
+let cxY=new Date().getFullYear(),cxM=new Date().getMonth(),cxMode='mes',cxAcc='',cxQ='',cxFrom='',cxTo='';
+const cxFlt=c=>{if(cxAcc){const k=cxAcc.slice(0,2),v=cxAcc.slice(2);if(k==='b:'&&bankOf(c.account)!==v)return false;if(k==='v:'&&norm(c.account)!==norm(v))return false}
+ if(cxQ){const q=norm(cxQ);if(!norm([c.desc,c.company,c.cc,c.obs].join(' ')).includes(q))return false}return true};
+const cxAccName=()=>!cxAcc?'':cxAcc.startsWith('b:')?cxAcc.slice(2)+' (todas)':cxAcc.slice(2);
 const cxIn=(c,y,m)=>c.date&&+c.date.slice(0,4)===y&&(m==null||+c.date.slice(5,7)-1===m);
 function cashForm(c){
  const isNew=!c;c=c||{type:'saida',status:'a pagar',date:`${cxY}-${String(cxM+1).padStart(2,'0')}-${String(Math.min(new Date().getDate(),28)).padStart(2,'0')}`};
  const m=modal(`${mhead(isNew?'Novo lançamento':'Editar lançamento')}<form class="grid">
   <div class="grid g2">${fld('Descrição','desc',c.desc||'','text','required')}${fld('Empresa','company',c.company||'')}</div>
   <div class="grid g3">${fld('Valor (R$)','value',c.value?String(c.value).replace('.',','):'','text','inputmode="decimal" required')}${sel('Tipo','type',[['entrada','Entrada'],['saida','Saída']],c.type)}<label class="f"><span>Status</span><select name="status"></select></label></div>
-  <div class="grid g3">${fld('Conta','account',c.account||'')}${fld('Data','date',c.date||'','date','required')}${fld('Centro de custo','cc',c.cc||'')}</div>
+  <div class="grid g3">${acctSel('Conta','account',c.account||'')}${fld('Data','date',c.date||'','date','required')}${fld('Centro de custo','cc',c.cc||'')}</div>
   <div class="grid g2">${fld('Tipo de custo','costType',c.costType||'')}${sel('Categoria DRE','dre',DRE_CATS,c.dre||'auto')}</div>
   <p class="muted small" id="dreauto"></p>
   ${txa('Observação','obs',c.obs||'')}
@@ -130,41 +133,51 @@ function cashForm(c){
 VIEWS.caixa=v=>{
  runRecurring();
  const years=[...new Set([new Date().getFullYear(),cxY,...S.cash.map(c=>+String(c.date).slice(0,4)).filter(Boolean),...S.budgets.map(b=>+b.year||+(b.date||'').slice(0,4)).filter(Boolean)])].sort();
- const L=S.cash.filter(c=>cxIn(c,cxY,cxMode==='mes'?cxM:null));
+ const L=S.cash.filter(c=>(cxMode==='per'?inRange(c.date,[cxFrom,cxTo]):cxIn(c,cxY,cxMode==='mes'?cxM:null))&&cxFlt(c));
+ const others=[...new Set(S.cash.map(c=>String(c.account||'').trim()).filter(a=>a&&!ACCOUNTS.includes(a)))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+ const filtered=!!(cxAcc||cxQ);
  const sum=(a,t,st)=>a.filter(c=>c.type===t&&(!st||st.includes(c.status))).reduce((s,c)=>s+num(c.value),0);
  const inR=sum(L,'entrada',['RECEBIDO']),inP=sum(L,'entrada'),outP=sum(L,'saida',['pago']),out=sum(L,'saida');
  const head=`<div class="row"><h1>Fluxo de Caixa</h1><span class="sp"></span><button class="btn" id="cxe">${ic('dl')} Excel</button><button class="btn" id="cxc">${ic('dl')} CSV</button><button class="btn" id="cxp">${ic('print')} Imprimir</button><button class="btn" id="cxr">🔁 Recorrentes</button><button class="btn pri" id="cxn">${ic('plus')} Lançamento</button></div>
- <div class="row"><div class="seg"><button data-md="mes" class="${cxMode==='mes'?'on':''}">Mensal</button><button data-md="ano" class="${cxMode==='ano'?'on':''}">Anual</button></div><span class="sp"></span>
-  <button class="ib" id="cxp1" aria-label="Anterior">${ic('left')}</button>${cxMode==='mes'?`<select id="cxm" style="width:150px" aria-label="Mês">${MES.map((n,i)=>`<option value="${i}" ${i===cxM?'selected':''}>${n}</option>`).join('')}</select>`:''}<select id="cxy" style="width:110px" aria-label="Ano">${years.map(y=>`<option ${y===cxY?'selected':''}>${y}</option>`).join('')}</select><button class="ib" id="cxn1" aria-label="Próximo">${ic('right')}</button></div>
+ <div class="row"><div class="seg"><button data-md="mes" class="${cxMode==='mes'?'on':''}">Mensal</button><button data-md="ano" class="${cxMode==='ano'?'on':''}">Anual</button><button data-md="per" class="${cxMode==='per'?'on':''}">Período</button></div><span class="sp"></span>
+  ${cxMode==='per'?`<label class="f" style="width:170px"><span>De</span><input type="date" id="cxf" value="${esc(cxFrom)}"></label><label class="f" style="width:170px"><span>Até</span><input type="date" id="cxt" value="${esc(cxTo)}"></label></div>`:`<button class="ib" id="cxp1" aria-label="Anterior">${ic('left')}</button>${cxMode==='mes'?`<select id="cxm" style="width:150px" aria-label="Mês">${MES.map((n,i)=>`<option value="${i}" ${i===cxM?'selected':''}>${n}</option>`).join('')}</select>`:''}<select id="cxy" style="width:110px" aria-label="Ano">${years.map(y=>`<option ${y===cxY?'selected':''}>${y}</option>`).join('')}</select><button class="ib" id="cxn1" aria-label="Próximo">${ic('right')}</button></div>`}
+ <div class="row" style="align-items:end;gap:8px"><label class="f" style="width:260px"><span>Conta</span><select id="cxa"><option value="">Todas as contas</option><optgroup label="Por banco"><option value="b:Itaú" ${cxAcc==='b:Itaú'?'selected':''}>Itaú (todas)</option><option value="b:Nubank" ${cxAcc==='b:Nubank'?'selected':''}>Nubank (todas)</option></optgroup><optgroup label="Por conta">${ACCOUNTS.map(a=>`<option value="v:${esc(a)}" ${cxAcc==='v:'+a?'selected':''}>${esc(a)}</option>`).join('')}</optgroup>${others.length?`<optgroup label="Como estava escrito">${others.map(a=>`<option value="v:${esc(a)}" ${cxAcc==='v:'+a?'selected':''}>${esc(a)}</option>`).join('')}</optgroup>`:''}</select></label>
+  <label class="f sp" style="min-width:200px;max-width:340px"><span>Buscar</span><input id="cxq" type="search" value="${esc(cxQ)}" placeholder="Descrição, empresa ou centro de custo"></label>
+  ${filtered?`<button class="btn sm" id="cxx">${ic('x')} Limpar filtros</button>`:''}</div>
+ ${filtered?`<p class="small" style="margin-top:-8px;color:var(--or2);font-weight:700">Filtrado${cxAcc?' pela conta '+esc(cxAccName()):''}${cxQ?' pela busca "'+esc(cxQ)+'"':''}: os totais, a planilha e a impressão mostram só esses lançamentos.</p>`:''}
  <div class="grid g3 kp">${[['Entradas recebidas',brl(inR),'ok'],['Entradas previstas',brl(inP),''],['Saídas pagas',brl(outP),'bad'],['Saídas totais',brl(out),''],['Saldo realizado',brl(inR-outP),inR-outP<0?'bad':'ok'],['Saldo previsto',brl(inP-out),inP-out<0?'bad':'ok']].map(k=>`<div class="card kpi"><span class="l">${k[0]}</span><span class="v" style="${k[2]==='ok'?'color:var(--ok)':k[2]==='bad'?'color:var(--bad)':''}">${k[1]}</span></div>`).join('')}</div>`;
  let body;
- if(cxMode==='mes'){
+ if(cxMode!=='ano'){
   const rec=L.filter(c=>c.recurring).sort((a,b)=>(a.date||'').localeCompare(b.date||'')),rest=L.filter(c=>!c.recurring).sort((a,b)=>(a.order||0)-(b.order||0));
   body=`<div class="card scroll">${L.length?`<table class="stack"><thead><tr><th>Data</th><th>Descrição</th><th>Empresa</th><th class="num">Valor</th><th>Status</th><th>Conta</th><th>Centro de custo</th><th></th></tr></thead><tbody>
   ${[...rec,...rest].map(c=>`<tr data-id="${c.id}"><td class="nw">${fdate(c.date)}</td><td>${c.recurring?'<span class="tag or" title="Recorrente">🔁</span> ':''}<b>${esc(c.desc)}</b>${c.est?' <span class="tag warn" title="Valor estimado pela média: troque pelo valor real">≈ estimado</span>':''}${c.obs?`<div class="muted small">${esc(c.obs)}</div>`:''}</td><td>${esc(c.company||'')}</td><td class="num" style="color:${c.type==='entrada'?'var(--ok)':'var(--bad)'}">${c.type==='entrada'?'+':'−'} ${brl(c.value)}</td><td><span class="tag ${stTag(c.status)}">${esc(c.status)}</span></td><td>${esc(c.account||'')}</td><td>${esc(c.cc||'')}${c.costType?`<div class="muted small">${esc(c.costType)}</div>`:''}</td><td class="num nw">${c.recurring?'':`<button class="ib" data-mv="-1" aria-label="Subir">▲</button><button class="ib" data-mv="1" aria-label="Descer">▼</button>`}<button class="ib" data-ed aria-label="Editar">${ic('edit')}</button></td></tr>`).join('')}
-  </tbody></table>`:`<div class="empty">Nenhum lançamento em ${MES[cxM]} de ${cxY}.</div>`}</div>`;
+  </tbody></table>`:`<div class="empty">Nenhum lançamento ${cxMode==='per'?'nesse período':'em '+MES[cxM]+' de '+cxY}${filtered?' com esses filtros':''}.</div>`}</div>`;
  }else{
-  const ms=MES.map((n,i)=>{const a=S.cash.filter(c=>cxIn(c,cxY,i));return {n,i,inn:sum(a,'entrada'),out:sum(a,'saida'),inR:sum(a,'entrada',['RECEBIDO']),outP:sum(a,'saida',['pago'])}});
+  const ms=MES.map((n,i)=>{const a=S.cash.filter(c=>cxIn(c,cxY,i)&&cxFlt(c));return {n,i,inn:sum(a,'entrada'),out:sum(a,'saida'),inR:sum(a,'entrada',['RECEBIDO']),outP:sum(a,'saida',['pago'])}});
   const mx=Math.max(1,...ms.map(x=>Math.max(x.inn,x.out)));
   body=`<div class="card"><h3 style="margin-bottom:12px">Entradas e saídas por mês · ${cxY}</h3><div class="grid" style="gap:8px">${ms.map(x=>`<div style="display:grid;grid-template-columns:44px minmax(0,1fr);gap:10px;align-items:center;cursor:pointer" data-gm="${x.i}"><b class="small">${MESC[x.i]}</b><div style="display:grid;gap:3px"><div class="bar" style="height:9px;background:transparent"><i style="width:${x.inn/mx*100}%;background:var(--ok)"></i></div><div class="bar" style="height:9px;background:transparent"><i style="width:${x.out/mx*100}%;background:var(--or)"></i></div></div></div>`).join('')}</div><p class="small muted" style="margin-top:8px"><span style="color:var(--ok)">■</span> Entradas previstas · <span style="color:var(--or)">■</span> Saídas totais · clique num mês para abrir</p></div>
   <div class="card scroll"><table class="stack"><thead><tr><th>Mês</th><th class="num">Entradas</th><th class="num">Recebido</th><th class="num">Saídas</th><th class="num">Pago</th><th class="num">Saldo previsto</th></tr></thead><tbody>${ms.map(x=>`<tr><td><a href="#caixa" data-gm="${x.i}">${x.n}</a></td><td class="num">${brl(x.inn)}</td><td class="num">${brl(x.inR)}</td><td class="num">${brl(x.out)}</td><td class="num">${brl(x.outP)}</td><td class="num" style="color:${x.inn-x.out<0?'var(--bad)':'var(--ok)'}">${brl(x.inn-x.out)}</td></tr>`).join('')}
   <tr><td><b>Total</b></td><td class="num"><b>${brl(inP)}</b></td><td class="num"><b>${brl(inR)}</b></td><td class="num"><b>${brl(out)}</b></td><td class="num"><b>${brl(outP)}</b></td><td class="num"><b>${brl(inP-out)}</b></td></tr></tbody></table></div>`;
  }
- const dre=cxMode==='mes'?'':dreHTML(dreCalc(L),`Ano de ${cxY}`)+dreYearTable(cxY)+dreCompare(cxY);
+ const dre=cxMode!=='ano'?'':dreHTML(dreCalc(L),`Ano de ${cxY}`)+dreYearTable(cxY)+dreCompare(cxY);
  const nowD=new Date(),vY=cxMode==='mes'?cxY:cxY,vM=cxMode==='mes'?cxM:(cxY===nowD.getFullYear()?nowD.getMonth():11);
- v.innerHTML=head+dre+(cxMode==='mes'?'':valuationHTML(cxY))+`<h2 style="margin-top:6px">${cxMode==='mes'?'Lançamentos':'Caixa mês a mês'}</h2>`+body;
+ v.innerHTML=head+dre+(cxMode!=='ano'||filtered?'':valuationHTML(cxY))+`<h2 style="margin-top:6px">${cxMode!=='ano'?'Lançamentos':'Caixa mês a mês'}</h2>`+body;
  $$('[data-db]',v).forEach(b=>b.onclick=()=>{S.settings.dre={...dreCfg(),basis:b.dataset.db};save('settings');route()});
  if($('#dcfg'))$('#dcfg').onclick=dreSettings;if($('#vcfg'))$('#vcfg').onclick=dreSettings;
  const step=d=>{if(cxMode==='ano'){cxY+=d}else{cxM+=d;if(cxM<0){cxM=11;cxY--}if(cxM>11){cxM=0;cxY++}}route()};
- $('#cxp1').onclick=()=>step(-1);$('#cxn1').onclick=()=>step(1);
+ if($('#cxp1')){$('#cxp1').onclick=()=>step(-1);$('#cxn1').onclick=()=>step(1)}
+ if($('#cxf'))$('#cxf').onchange=e=>{cxFrom=e.target.value;route()};if($('#cxt'))$('#cxt').onchange=e=>{cxTo=e.target.value;route()};
+ $('#cxa').onchange=e=>{cxAcc=e.target.value;route()};
+ $('#cxq').oninput=e=>{cxQ=e.target.value;const p=e.target.selectionStart;VIEWS.caixa(v);const n=$('#cxq');n.focus();n.setSelectionRange(p,p)};
+ if($('#cxx'))$('#cxx').onclick=()=>{cxAcc='';cxQ='';route()};
  if($('#cxm'))$('#cxm').onchange=e=>{cxM=+e.target.value;route()};$('#cxy').onchange=e=>{cxY=+e.target.value;route()};
- $$('[data-md]',v).forEach(b=>b.onclick=()=>{cxMode=b.dataset.md;route()});
+ $$('[data-md]',v).forEach(b=>b.onclick=()=>{cxMode=b.dataset.md;if(cxMode==='per'&&!cxFrom){cxFrom=`${cxY}-${String(cxM+1).padStart(2,'0')}-01`;cxTo=today()}route()});
  $$('[data-gm]',v).forEach(b=>b.onclick=e=>{e.preventDefault();cxM=+b.dataset.gm;cxMode='mes';route()});
  $('#cxn').onclick=()=>cashForm();$('#cxr').onclick=recurringManager;
  $$('[data-ed]',v).forEach(b=>b.onclick=()=>cashForm(S.cash.find(c=>c.id===b.closest('tr').dataset.id)));
  $$('[data-mv]',v).forEach(b=>b.onclick=()=>{const rest=L.filter(c=>!c.recurring).sort((a,b)=>(a.order||0)-(b.order||0));const c=S.cash.find(x=>x.id===b.closest('tr').dataset.id);const i=rest.indexOf(c),j=i+ +b.dataset.mv;if(j<0||j>=rest.length)return;[rest[i],rest[j]]=[rest[j],rest[i]];rest.forEach((x,k)=>x.order=k);save('cash');route()});
  const rowsOut=()=>{const a=L.slice().sort((x,y)=>(x.date||'').localeCompare(y.date||''));return [['Data','Descrição','Empresa','Tipo','Valor','Status','Conta','Centro de custo','Tipo de custo','Recorrente','Observação','Categoria DRE'],...a.map(c=>[fdate(c.date),c.desc,c.company,c.type==='entrada'?'Entrada':'Saída',num(c.value),c.status,c.account,c.cc,c.costType,c.recurring?'Sim':'',c.obs,dreName(dreCat(c))])]};
- const label=cxMode==='mes'?`${MES[cxM]}_${cxY}`:`${cxY}`;
+ const label=(cxMode==='mes'?`${MES[cxM]}_${cxY}`:cxMode==='per'?`${fdate(cxFrom).replace(/\//g,'-')}_a_${fdate(cxTo).replace(/\//g,'-')}`:`${cxY}`)+(cxAcc?'_'+cxAccName().replace(/[^\wÀ-ú]+/g,'_'):'');
  $('#cxc').onclick=()=>download(`Fluxo_de_Caixa_${label}.csv`,csv(rowsOut().map(r=>r.map(x=>typeof x==='number'?x.toFixed(2).replace('.',','):x))));
  $('#cxe').onclick=()=>{if(!window.XLSX){toast('O gerador de Excel não carregou. Use CSV.');return}const ws=XLSX.utils.aoa_to_sheet(rowsOut());ws['!cols']=[{wch:11},{wch:34},{wch:22},{wch:9},{wch:12},{wch:16},{wch:14},{wch:18},{wch:16},{wch:10},{wch:30}];const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Fluxo de Caixa');if(cxMode==='ano'){const dd=dreCalc(L),cf=dreCfg();const ws2=XLSX.utils.aoa_to_sheet([['DRE '+label.replace('_',' '),'Valor','% da receita'],...dreRows(dd,cf).map(r=>[r[1],Math.round(r[2]*100)/100,dd.rb?Math.round(r[2]/dd.rb*1000)/10:''])]);ws2['!cols']=[{wch:40},{wch:14},{wch:12}];XLSX.utils.book_append_sheet(wb,ws2,'DRE')}const out=XLSX.write(wb,{bookType:'xlsx',type:'array'});download(`Fluxo_de_Caixa_${label}.xlsx`,new Blob([out]))};
  $('#cxp').onclick=()=>{const r=rowsOut();const dd=dreCalc(L),cf=dreCfg();printHTML('Fluxo de Caixa '+label.replace('_',' '),`<h1>Fluxo de Caixa · ${label.replace('_',' ')}</h1>${cxMode==='ano'?`<h2>DRE</h2><table><tbody>${dreRows(dd,cf).map(r=>`<tr><td>${r[0]}</td><td><b>${r[1]}</b></td><td class="num">${r[2]<0?'− '+brl(-r[2]):brl(r[2])}</td><td class="num">${dd.rb?pct(r[2]/dd.rb):''}</td></tr>`).join('')}</tbody></table>`:''}<h2>Lançamentos</h2><p class="muted">Entradas ${brl(inP)} (recebido ${brl(inR)}) · Saídas ${brl(out)} (pago ${brl(outP)}) · Saldo previsto ${brl(inP-out)}</p><table><thead><tr>${r[0].slice(0,8).map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${r.slice(1).map(x=>`<tr>${x.slice(0,8).map((c,i)=>`<td class="${i===4?'num':''}">${i===4?brl(c):esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`)};
