@@ -11,7 +11,7 @@ function sortable(list,item,handle,done){
 /* ================= helpers de evento ================= */
 const getEv=id=>S.events.find(e=>e.id===id);
 const saveEv=()=>save('events');
-function newEvent(d={}){return {id:uid(),name:'',client:'',contact:'',phone:'',email:'',local:'',address:'',start:'',end:'',startTime:'',endTime:'',guests:'',status:'PLANEJAMENTO',notes:'',order:-Date.now(),createdAt:Date.now(),team:[],suppliers:[],checklist:[],schedule:[],timeline:[],cc:{tax:0,items:[]},proposal:null,photos:[],docs:[],org:{nodes:[],edges:[]},chat:[],...d}}
+function newEvent(d={}){return {id:uid(),name:'',client:'',contact:'',phone:'',email:'',local:'',address:'',start:'',end:'',startTime:'',endTime:'',guests:'',status:'PLANEJAMENTO',notes:'',order:-Date.now(),createdAt:Date.now(),team:[],suppliers:[],checklist:[],schedule:[],timeline:[],cc:{tax:0,items:[]},proposal:null,photos:[],docs:[],org:{nodes:[],edges:[]},chat:[],vt:vtNew(),...d}}
 function ccCalc(ev){const it=(ev.cc&&ev.cc.items)||[];const fat=it.filter(i=>i.kind==='entrada').reduce((s,i)=>s+num(i.value),0),out=it.filter(i=>i.kind==='saida').reduce((s,i)=>s+num(i.value),0),tax=fat*num(ev.cc&&ev.cc.tax)/100,lucro=fat-out-tax;return {fat,out,tax,lucro,margem:fat?lucro/fat:NaN}}
 function budgetClosed(b){const ev=b.eventId&&getEv(b.eventId);return ev?ccCalc(ev).fat:num(b.closed)}
 function budgetProfit(b){const ev=b.eventId&&getEv(b.eventId);return ev?ccCalc(ev).lucro:num(b.profit)}
@@ -103,7 +103,7 @@ function statusPicker(ev,after){
 }
 function duplicateEvent(ev){
  const c=JSON.parse(JSON.stringify(ev));const n=newEvent();
- Object.assign(c,{id:n.id,name:'[Cópia] '+ev.name,status:'PLANEJAMENTO',photos:[],docs:[],proposal:null,chat:[],org:{nodes:[],edges:[]},createdAt:Date.now(),order:Math.min(0,...S.events.map(e=>e.order))-1});
+ Object.assign(c,{id:n.id,name:'[Cópia] '+ev.name,status:'PLANEJAMENTO',photos:[],docs:[],proposal:null,chat:[],org:{nodes:[],edges:[]},vt:{...vtNew(),desc:(ev.vt&&ev.vt.desc)||'',spaces:((ev.vt&&ev.vt.spaces)||[]).map(x=>({...x,id:uid()})),power:{...((ev.vt&&ev.vt.power)||{})}},createdAt:Date.now(),order:Math.min(0,...S.events.map(e=>e.order))-1});
  c.checklist.forEach(i=>{i.id=uid();i.done=false});
  ['team','suppliers','schedule','timeline'].forEach(k=>c[k].forEach(i=>i.id=uid()));
  c.cc.items.forEach(i=>{i.id=uid();i.cashId=null});
@@ -112,7 +112,7 @@ function duplicateEvent(ev){
 async function deleteEvent(ev,after){
  if(!await ask(`Excluir o evento "${ev.name}"? As fotos, documentos e os lançamentos ligados a ele no Fluxo de Caixa também serão apagados.`,{ok:'Excluir'}))return;
  S.cash=S.cash.filter(c=>c.eventId!==ev.id);save('cash');
- [...ev.photos,...ev.docs,ev.proposal].filter(Boolean).forEach(f=>Store.delFile(f.fileId));
+ [...ev.photos,...ev.docs,ev.proposal,...vtFiles(ev)].filter(Boolean).forEach(f=>Store.delFile(f.fileId));
  S.budgets.forEach(b=>{if(b.eventId===ev.id){b.closed=budgetClosed(b);b.profit=budgetProfit(b);b.eventId=''}});save('budgets');
  S.events=S.events.filter(e=>e.id!==ev.id);saveEv();toast('Evento excluído.');after&&after();
 }
@@ -144,6 +144,7 @@ async function eventZip(ev){
  if(ev.photos.length){const fo=root.folder('10 Fotos'),u=uniq();for(const[i,ph]of ev.photos.entries()){const nm=ph.name||('foto_'+(i+1)+'.jpg');await addFile(fo,u(ph.caption?String(i+1).padStart(2,'0')+' - '+ph.caption+(nm.match(/\.\w+$/)||['.jpg'])[0]:nm),ph.fileId)}
   if(ev.photos.some(p=>p.caption))fo.file('legendas.txt',ev.photos.map((p,i)=>`${i+1}. ${p.name||''}: ${p.caption||''}`).join('\r\n'))}
  if(ev.docs.length){const fo=root.folder('11 Documentos'),u=uniq();for(const d of ev.docs)await addFile(fo,u(d.name),d.fileId)}
+ await vtZip(root.folder('13 Visita Técnica'),ev,addFile,uniq,safe);
  if(ev.chat&&ev.chat.length)root.folder('12 Chat').file('chat.txt',ev.chat.map(c=>`[${new Date(c.ts).toLocaleString('pt-BR')}] ${c.user}: ${c.text}`).join('\r\n'));
  if(miss.length)root.file('LEIA - arquivos que não baixaram.txt','Não foi possível baixar estes arquivos da nuvem:\r\n'+miss.join('\r\n'));
  const blob=await z.generateAsync({type:'blob'});download(ev.name.replace(/[^\w\-À-ú ]+/g,'').trim().replace(/\s+/g,'_')+'.zip',blob);
@@ -151,7 +152,7 @@ async function eventZip(ev){
 }
 
 /* ================= página do evento ================= */
-const TABS=[['info','Informações'],['equipe','Equipe'],['fornecedores','Fornecedores'],['checklist','Checklist'],['cronograma','Cronograma'],['timeline','Linha do Tempo'],['resumo','Resumo'],['cc','Financeiro',1],['proposta','Proposta',1],['fotos','Fotos'],['docs','Docs'],['org','Organograma'],['chat','Chat']];
+const TABS=[['info','Informações'],['vt','VT · Visita técnica'],['equipe','Equipe'],['fornecedores','Fornecedores'],['checklist','Checklist'],['cronograma','Cronograma'],['timeline','Linha do Tempo'],['resumo','Resumo'],['cc','Financeiro',1],['proposta','Proposta',1],['fotos','Fotos'],['docs','Docs'],['org','Organograma'],['chat','Chat']];
 const TAB={};
 VIEWS.evento=(v,id)=>{
  const ev=getEv(id);if(!ev){v.innerHTML=`<div class="empty">Evento não encontrado. <a href="#eventos">Voltar para a lista</a></div>`;return}
@@ -189,8 +190,8 @@ TAB.info=(t,ev)=>{
 
 /* --- Equipe e Fornecedores --- */
 /* foto de perfil: lê a imagem, reduz para até 800 px e converte em JPG (fotos de celular ficam leves) */
-function prepPhoto(file){return new Promise((res,rej)=>{const u=URL.createObjectURL(file),img=new Image();
- img.onload=()=>{const s=Math.min(1,800/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(img.width*s));c.height=Math.max(1,Math.round(img.height*s));
+function prepPhoto(file,max=800){return new Promise((res,rej)=>{const u=URL.createObjectURL(file),img=new Image();
+ img.onload=()=>{const s=Math.min(1,max/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(img.width*s));c.height=Math.max(1,Math.round(img.height*s));
   const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);
   c.toBlob(b=>b?res(b):rej(new Error('conversão')),'image/jpeg',.85)};
  img.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('formato'))};img.src=u})}
